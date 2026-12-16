@@ -1,0 +1,463 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Block Blast</title>
+
+<style>
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    background: linear-gradient(135deg, #151b40, #273c75);
+    color: white;
+    font-family: Arial, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.game {
+    width: 95%;
+    max-width: 430px;
+    text-align: center;
+}
+
+h1 {
+    font-size: 36px;
+    color: #ffd43b;
+    margin-bottom: 15px;
+    text-shadow: 0 3px 10px #000;
+}
+
+.score-box {
+    display: flex;
+    justify-content: space-around;
+    background: #101a3a;
+    padding: 15px;
+    border-radius: 15px;
+    margin-bottom: 15px;
+    font-size: 18px;
+}
+
+#score {
+    color: #ffd43b;
+    font-weight: bold;
+}
+
+.board {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 4px;
+    background: #101a3a;
+    padding: 7px;
+    border-radius: 12px;
+    width: 100%;
+    aspect-ratio: 1;
+}
+
+.cell {
+    background: #26365e;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: 0.12s;
+}
+
+.cell.filled {
+    background: #28c7fa;
+    border: 2px solid #9be8ff;
+    box-shadow: inset 0 -4px 0 rgba(0,0,0,0.15);
+}
+
+.cell.preview {
+    background: #80e5a5;
+}
+
+.pieces {
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    margin-top: 25px;
+    min-height: 110px;
+    gap: 10px;
+}
+
+.piece {
+    display: grid;
+    gap: 3px;
+    cursor: pointer;
+    padding: 8px;
+    border: 2px solid transparent;
+    border-radius: 10px;
+    touch-action: manipulation;
+}
+
+.piece.selected {
+    border-color: #ffd43b;
+    background: rgba(255,255,255,0.12);
+}
+
+.block {
+    width: 23px;
+    height: 23px;
+    background: #ff9f43;
+    border-radius: 4px;
+    border-bottom: 3px solid #d97706;
+}
+
+.empty {
+    width: 23px;
+    height: 23px;
+    visibility: hidden;
+}
+
+button {
+    border: none;
+    background: #ffd43b;
+    color: #222;
+    font-size: 17px;
+    font-weight: bold;
+    padding: 13px 25px;
+    border-radius: 30px;
+    margin-top: 20px;
+    cursor: pointer;
+}
+
+button:hover {
+    transform: scale(1.05);
+}
+
+.message {
+    margin-top: 12px;
+    color: #c9eaff;
+    min-height: 20px;
+}
+
+@media(max-width:350px) {
+    .block, .empty {
+        width: 19px;
+        height: 19px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div class="game">
+
+<h1>🧱 BLOCK BLAST</h1>
+
+<div class="score-box">
+    <div>⭐ SCORE<br><span id="score">0</span></div>
+    <div>🏆 BEST<br><span id="best">0</span></div>
+</div>
+
+<div class="board" id="board"></div>
+
+<p style="margin-top:20px">Pilih balok, lalu pilih posisi di papan!</p>
+
+<div class="pieces" id="pieces"></div>
+
+<div class="message" id="message">Ayo mulai bermain!</div>
+
+<button onclick="restart()">🔄 ULANGI GAME</button>
+
+</div>
+
+<script>
+const board = document.getElementById("board");
+const piecesBox = document.getElementById("pieces");
+const scoreText = document.getElementById("score");
+const bestText = document.getElementById("best");
+const message = document.getElementById("message");
+
+const SIZE = 8;
+
+let grid = [];
+let pieces = [];
+let selected = -1;
+let score = 0;
+let best = Number(localStorage.getItem("blockBest")) || 0;
+let gameOver = false;
+
+bestText.textContent = best;
+
+const shapes = [
+    [[1]],
+    [[1,1]],
+    [[1],[1]],
+    [[1,1,1]],
+    [[1],[1],[1]],
+    [[1,1],[1,1]],
+    [[1,0],[1,1]],
+    [[0,1],[1,1]],
+    [[1,1,1],[0,1,0]],
+    [[1,0,0],[1,1,1]],
+    [[0,0,1],[1,1,1]],
+    [[1,1,1,1]],
+    [[1],[1],[1],[1]],
+    [[1,1,1],[1,1,1]],
+    [[1,0],[1,0],[1,1]]
+];
+
+function restart() {
+    grid = Array.from({length: SIZE}, () =>
+        Array(SIZE).fill(0)
+    );
+
+    score = 0;
+    selected = -1;
+    gameOver = false;
+
+    scoreText.textContent = score;
+    message.textContent = "Ayo mulai bermain!";
+
+    createBoard();
+    newPieces();
+    renderBoard();
+}
+
+function createBoard() {
+    board.innerHTML = "";
+
+    for (let i = 0; i < SIZE * SIZE; i++) {
+        const cell = document.createElement("div");
+        cell.className = "cell";
+
+        cell.addEventListener("click", () => {
+            placePiece(
+                Math.floor(i / SIZE),
+                i % SIZE
+            );
+        });
+
+        board.appendChild(cell);
+    }
+}
+
+function newPieces() {
+    pieces = [];
+
+    for (let i = 0; i < 3; i++) {
+        let shape = shapes[
+            Math.floor(Math.random() * shapes.length)
+        ];
+
+        pieces.push(shape.map(row => [...row]));
+    }
+
+    selected = -1;
+    renderPieces();
+}
+
+function renderBoard() {
+    const cells = board.children;
+
+    for (let r = 0; r < SIZE; r++) {
+        for (let c = 0; c < SIZE; c++) {
+            const cell = cells[r * SIZE + c];
+
+            cell.className = "cell";
+
+            if (grid[r][c]) {
+                cell.classList.add("filled");
+            }
+        }
+    }
+}
+
+function renderPieces() {
+    piecesBox.innerHTML = "";
+
+    pieces.forEach((shape, index) => {
+        if (!shape) {
+            const empty = document.createElement("div");
+            empty.style.width = "75px";
+            piecesBox.appendChild(empty);
+            return;
+        }
+
+        const piece = document.createElement("div");
+        piece.className = "piece";
+
+        if (selected === index) {
+            piece.classList.add("selected");
+        }
+
+        piece.style.gridTemplateColumns =
+            `repeat(${shape[0].length}, 23px)`;
+
+        shape.forEach(row => {
+            row.forEach(value => {
+                const block = document.createElement("div");
+
+                block.className = value ? "block" : "empty";
+
+                piece.appendChild(block);
+            });
+        });
+
+        piece.addEventListener("click", () => {
+            if (gameOver) return;
+
+            selected = index;
+            renderPieces();
+            message.textContent = "Sekarang pilih tempat balok!";
+        });
+
+        piecesBox.appendChild(piece);
+    });
+}
+
+function canPlace(shape, row, col) {
+    for (let r = 0; r < shape.length; r++) {
+        for (let c = 0; c < shape[r].length; c++) {
+            if (shape[r][c]) {
+                let nr = row + r;
+                let nc = col + c;
+
+                if (
+                    nr >= SIZE ||
+                    nc >= SIZE ||
+                    grid[nr][nc]
+                ) {
+                    return false;
+                }
+            }
+        }
+    }
+
+    return true;
+}
+
+function placePiece(row, col) {
+    if (gameOver) return;
+
+    if (selected === -1) {
+        message.textContent = "Pilih balok terlebih dahulu!";
+        return;
+    }
+
+    const shape = pieces[selected];
+
+    if (!canPlace(shape, row, col)) {
+        message.textContent = "Posisi tidak cocok!";
+        return;
+    }
+
+    for (let r = 0; r < shape.length; r++) {
+        for (let c = 0; c < shape[r].length; c++) {
+            if (shape[r][c]) {
+                grid[row + r][col + c] = 1;
+                score += 1;
+            }
+        }
+    }
+
+    pieces[selected] = null;
+    selected = -1;
+
+    clearLines();
+    updateScore();
+    renderBoard();
+
+    if (pieces.every(p => p === null)) {
+        newPieces();
+    } else {
+        renderPieces();
+    }
+
+    checkGameOver();
+}
+
+function clearLines() {
+    let rows = [];
+    let cols = [];
+
+    for (let r = 0; r < SIZE; r++) {
+        if (grid[r].every(v => v === 1)) {
+            rows.push(r);
+        }
+    }
+
+    for (let c = 0; c < SIZE; c++) {
+        let full = true;
+
+        for (let r = 0; r < SIZE; r++) {
+            if (!grid[r][c]) full = false;
+        }
+
+        if (full) cols.push(c);
+    }
+
+    rows.forEach(r => {
+        grid[r].fill(0);
+    });
+
+    cols.forEach(c => {
+        for (let r = 0; r < SIZE; r++) {
+            grid[r][c] = 0;
+        }
+    });
+
+    score += (rows.length + cols.length) * 10;
+
+    if (rows.length + cols.length > 0) {
+        message.textContent = "💥 NICE! Baris berhasil dihancurkan!";
+    } else {
+        message.textContent = "Bagus! Terus susun balok!";
+    }
+}
+
+function updateScore() {
+    scoreText.textContent = score;
+
+    if (score > best) {
+        best = score;
+        localStorage.setItem("blockBest", best);
+    }
+
+    bestText.textContent = best;
+}
+
+function checkGameOver() {
+    let possible = false;
+
+    for (let i = 0; i < pieces.length; i++) {
+        if (!pieces[i]) continue;
+
+        const shape = pieces[i];
+
+        for (let r = 0; r < SIZE; r++) {
+            for (let c = 0; c < SIZE; c++) {
+                if (canPlace(shape, r, c)) {
+                    possible = true;
+                    break;
+                }
+            }
+
+            if (possible) break;
+        }
+
+        if (possible) break;
+    }
+
+    if (!possible) {
+        gameOver = true;
+        message.textContent =
+            "GAME OVER! Skor akhir: " + score;
+    }
+}
+
+restart();
+</script>
+
+</body>
+</html>
